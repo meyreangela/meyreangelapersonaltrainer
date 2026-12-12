@@ -143,9 +143,11 @@ main.dsk-stud{max-width:1680px;padding:20px 28px 40px}main.dsk-stud .whead{margi
   function stored(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function valid(h) { var f = String(h || '').split('.'); return f.length === 2 && /^[0-9a-f]{16}$/.test(f[0]) && /^[A-Za-z0-9_-]{43}$/.test(f[1]); }
   function standalone() { return navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches); }
+  // Phones and tablets only (touch device); never on a computer, even with a narrow window.
+  var PHONE = IOS || /Android|Mobile/.test(navigator.userAgent) || (navigator.maxTouchPoints > 0 && !!window.matchMedia && matchMedia('(pointer: coarse)').matches);
   function hint() {
     var el = document.getElementById('ins'), h;
-    if (!drawn || standalone() || stored('i')) { el.hidden = true; return; }
+    if (!drawn || !PHONE || standalone() || stored('i')) { el.hidden = true; return; }
     if (IOS) h = '<span>Quer como app? Toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.</span>';
     else if (ip) h = '<span>Quer como app no celular?</span><button class="go">Instalar app</button>';
     else if (/Android/.test(navigator.userAgent)) h = '<span>Quer como app? No menu <b>⋮</b> do navegador, toque em <b>Instalar app</b>.</span>';
