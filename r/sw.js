@@ -20,8 +20,9 @@ self.addEventListener('fetch', function (e) {
   if (r.method !== 'GET' || u.origin !== self.location.origin || /\.bin$/.test(u.pathname)) return;
   if (href === BASE + 'index.html') href = BASE;
   if (URLS.indexOf(href) < 0) return;
-  // network first for every shell file (a new page or icon on the site shows up at once), cache when offline
-  e.respondWith(fetch(r).then(function (res) {
+  // network first for every shell file (a new page or icon on the site shows up at once), cache when offline;
+  // revalidated with the site (no-cache), so a page that reloads itself to read a newer package gets the new page
+  e.respondWith(fetch(r.url, { cache: 'no-cache' }).then(function (res) {
     if (res.ok && res.type === 'basic') { var cp = res.clone(); caches.open(CACHE).then(function (c) { c.put(href, cp); }); }
     return res;
   }).catch(function () { return caches.match(href); }));

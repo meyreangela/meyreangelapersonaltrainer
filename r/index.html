@@ -36,6 +36,7 @@ button{font:inherit;border:0;background:none;color:inherit;cursor:pointer;paddin
 #hd[hidden]{display:none}
 #hd .who button{cursor:default}
 main{max-width:560px;margin:0 auto;padding:12px 14px 40px}
+.whead{margin:4px 2px 12px;font:13.5px/19px var(--sans);color:var(--muted)}.whead b{color:var(--pink);font-weight:600}
 .note{font:11.5px/16px var(--sans);color:var(--faint);margin:14px 2px}
 #ov{position:fixed;inset:0;background:rgba(5,7,10,.94);display:flex;align-items:center;justify-content:center;padding:18px;z-index:9}
 #ov .box{max-width:440px;max-height:90vh;overflow:auto;padding:18px;background:var(--panel);border-radius:14px}
@@ -56,10 +57,21 @@ main{max-width:560px;margin:0 auto;padding:12px 14px 40px}
 <script>
 (function () {
   'use strict';
-  var RAW = 'https://raw.githubusercontent.com/jvaczcorporation/static-cache/d/';
+  // Where the packages live (12/12): the branch head's commit is asked to the API (anonymous, 60/h per IP) and the file
+  // is read at THAT commit, an address no cache can serve stale (the branch address keeps an old copy for ~5 min on
+  // the CDN, query strings included). API down or over its limit: the branch address, and the retries below.
+  var RAW = 'https://raw.githubusercontent.com/jvaczcorporation/static-cache/';
+  var REF = 'https://api.github.com/repos/jvaczcorporation/static-cache/git/ref/heads/d';
+  var BR = 'd';
+  // Package formats this page draws, oldest first. A format change publishes first the page that accepts the old and
+  // the new one, then the packages; an older package (stale copy) waits, a newer one (stale page) reloads the page.
+  var V = [3];
+  var WAIT = [5, 15, 30, 60, 60, 90, 120];   // seconds between tries (~6 min) before giving up
+  var MISS = 4;                               // tries before a file missing at the head commit means a dead link
   var m = document.getElementById('m');
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function fail() { m.innerHTML = '<div id="msg">Não foi possível abrir.</div>'; }
+  function say(t) { m.innerHTML = '<div id="msg">' + t + '</div>'; }
+  function fail() { say('Não foi possível abrir.'); }
   function b64(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var r = atob(s), o = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) o[i] = r.charCodeAt(i); return o; }
 
   // A generic loader (12/12): the package brings the screen's CSS and code (the phone app's own, read-only) and the
@@ -70,7 +82,6 @@ main{max-width:560px;margin:0 auto;padding:12px 14px 40px}
   m.addEventListener('touchmove', touch, { passive: true });
   m.addEventListener('mousemove', touch);
   function draw(doc) {
-    if (doc.v !== 3) throw 0;
     var w = {}, th = doc.theme || {}, rs = document.documentElement.style, st = { metric: 'kg', range: 90 };
     new Function('window', doc.js)(w);
     U = w.WellnessBody;
@@ -84,7 +95,8 @@ main{max-width:560px;margin:0 auto;padding:12px 14px 40px}
       var o = {}, k;
       for (k in doc.o) o[k] = doc.o[k];
       o.metric = st.metric; o.range = st.range;
-      m.innerHTML = U.screen(doc.body, o) + '<p class="note">' + esc(doc.notice) + '</p>';
+      var hl = doc.head && doc.head.text ? '<div class="whead"><b>' + esc(doc.head.hi) + '</b> ' + esc(doc.head.text) + '</div>' : '';
+      m.innerHTML = hl + U.screen(doc.body, o) + '<p class="note">' + esc(doc.notice) + '</p>';
     }
     paint();
     m.onclick = function (e) {
@@ -138,26 +150,70 @@ main{max-width:560px;margin:0 auto;padding:12px 14px 40px}
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { /* page works without it */ });
   }
 
+  var gen = 0, timer = 0, tries = 0, shown = null;
+  function ss(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { return null; } }
+  function head() {
+    return fetch(REF, { cache: 'no-store', referrerPolicy: 'no-referrer' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { var s = j && j.object && j.object.sha; return /^[0-9a-f]{40}$/.test(s || '') ? s : null; })
+      .catch(function () { return null; });
+  }
+  function get(id) {
+    return head().then(function (sha) {
+      return fetch(RAW + (sha || BR) + '/' + id + '.bin', { cache: 'no-store', referrerPolicy: 'no-referrer' }).then(function (r) {
+        if (r.ok) return r.arrayBuffer();
+        // missing at the head commit = changed/revoked link (confirmed over a few tries: the head may lag a new
+        // publication by up to a minute); at the branch address it may be a stale copy
+        throw { k: r.status === 404 && sha ? 'miss' : 'net' };
+      }, function () { throw { k: 'net' }; });
+    });
+  }
+  function load(f) {
+    return get(f[0]).then(function (buf) {
+      var u = new Uint8Array(buf);
+      return crypto.subtle.importKey('raw', b64(f[1]), 'AES-GCM', false, ['decrypt']).then(function (k) {
+        return crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, k, u.slice(12)).catch(function () { throw { k: 'gone' }; });
+      });
+    }).then(function (pl) {
+      var n = new DataView(pl).getUint32(0), z = new Uint8Array(pl, 4, n);
+      var ds = new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate')));
+      return ds.json();
+    }).then(function (doc) {
+      if (!(doc.v >= V[0])) throw { k: 'old' };
+      if (doc.v > V[V.length - 1]) throw { k: 'new', v: doc.v };
+      return doc;
+    });
+  }
   function run() {
-    var h = location.hash.slice(1);
+    var h = location.hash.slice(1), my = ++gen;
+    clearTimeout(timer);
     if (!h && valid(stored(MEM))) { h = stored(MEM); history.replaceState(null, '', '#' + h); }
+    if (shown !== h) { shown = null; drawn = false; hint(); }
     if (!valid(h)) return fail();
-    var f = h.split('.'), gone = false;
-    fetch(RAW + f[0] + '.bin?v=' + Math.floor(Date.now() / 60000), { cache: 'no-store', referrerPolicy: 'no-referrer' })
-      .then(function (r) { if (!r.ok) { gone = r.status === 404; throw 0; } return r.arrayBuffer(); })
-      .then(function (buf) {
-        var u = new Uint8Array(buf);
-        return crypto.subtle.importKey('raw', b64(f[1]), 'AES-GCM', false, ['decrypt']).then(function (k) {
-          return crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, k, u.slice(12)).catch(function (e) { gone = true; throw e; });
-        });
+    var f = h.split('.');
+    tries = +(ss('t' + f[0]) || 0);   // tries survive the reloads of a stale page
+    load(f)
+      .then(function (doc) {
+        if (my !== gen) return;
+        store(MEM, h); ss('t' + f[0], null); ss('r' + f[0], null);
+        return consent(doc, f[0]).then(function () { if (my !== gen) return; draw(doc); shown = h; drawn = true; tries = 0; hint(); });
       })
-      .then(function (pl) {
-        var n = new DataView(pl).getUint32(0), z = new Uint8Array(pl, 4, n);
-        var ds = new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate')));
-        return ds.json();
-      })
-      .then(function (doc) { store(MEM, h); return consent(doc, f[0]).then(function () { draw(doc); drawn = true; hint(); }); })
-      .catch(function () { if (gone && stored(MEM) === h) store(MEM, null); drawn = false; hint(); fail(); });  // changed/revoked link: forget it; offline: keep
+      .catch(function (e) {
+        if (my !== gen) return;
+        var k = e && e.k;
+        if (k === 'miss') k = tries < MISS ? 'net' : 'gone';
+        if (k === 'gone') { ss('t' + f[0], null); if (stored(MEM) === h) store(MEM, null); shown = null; drawn = false; hint(); return fail(); }  // changed/revoked link: forget it
+        if (k !== 'old' && k !== 'new' && k !== 'net') return shown === h ? null : fail();   // the package's own code broke
+        if (tries >= WAIT.length) { ss('t' + f[0], null); return shown === h ? null : fail(); }   // offline: keeps the fragment
+        if (shown !== h) say('Atualizando…');   // a copy already drawn stays on screen
+        var w = WAIT[tries++] * 1000;
+        if (k === 'new' && !ss('r' + f[0])) { ss('r' + f[0], '1'); w = 0; }   // this page is older than the package: fetch it again now
+        timer = setTimeout(function () {
+          if (my !== gen) return;
+          ss('t' + f[0], String(tries));
+          if (k === 'new') location.reload(); else run();
+        }, w);
+      });
   }
   app();
   run();
