@@ -32,12 +32,21 @@
 html,body{margin:0;color:var(--text);font:14px/1.45 var(--sans);-webkit-text-size-adjust:100%}
 body{min-height:100vh;background-color:var(--bg);background-image:radial-gradient(rgba(255,255,255,.055) 1px,transparent 1.3px);background-size:18px 18px;background-position:9px 9px}
 button{font:inherit;border:0;background:none;color:inherit;cursor:pointer;padding:0}
-#hd{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:12px;min-height:40px;padding:env(safe-area-inset-top) 14px 0;border-bottom:1px solid var(--line);background:rgba(4,5,7,.92)}
+/* the top (12/12, João): the brand lockup, not a toolbar; the icon's rounded strokes set the wordmark's rounded face,
+   its rosé (#ff4e73, the icon's own, fixed in every palette) the glow; left edge = the greeting's (16 px) */
+#hd{padding:calc(env(safe-area-inset-top) + 22px) 0 6px}
 #hd[hidden]{display:none}
 #hd .who button{cursor:default}
 main{max-width:560px;margin:0 auto;padding:12px 14px 40px}
-.whead{margin:4px 2px 12px;font:13.5px/19px var(--sans);color:var(--muted)}.whead b{display:block;color:var(--pink);font-weight:600;font-size:15px;line-height:21px;margin-bottom:1px}
-#hd .brand{display:flex;align-items:center;gap:9px;font:700 15px var(--sans);letter-spacing:-.01em}#hd .brand img{width:24px;height:24px;border-radius:7px}
+.whead{margin:14px 2px 14px;font:13.5px/19px var(--sans);color:var(--muted)}.whead b{display:block;color:var(--pink);font-weight:600;font-size:15px;line-height:21px;margin-bottom:1px}
+#hd .brand{display:flex;align-items:center;gap:13px;max-width:560px;margin:0 auto;padding:0 16px}
+#hd .brand img{flex:none;width:46px;height:46px;border-radius:10px;box-shadow:0 8px 26px -8px rgba(255,78,115,.65)}
+#hd .brand span{display:flex;flex-direction:column;min-width:0}
+#hd .brand b{font:800 23px/1.05 ui-rounded,"SF Pro Rounded",var(--sans);letter-spacing:-.02em;color:#fff}
+#hd .brand small{margin-top:4px;font:500 12.5px/1.2 var(--sans);color:var(--muted)}
+/* a computer (12/12, João): the PC panel's screen and column (the package's .dsk-stud look); the top follows it */
+main.dsk-stud{max-width:1680px;padding:20px 28px 40px}main.dsk-stud .whead{margin:0 2px 8px}main.dsk-stud .stats div div{padding:0;background:none;border-radius:0}
+#hd.wide{padding-top:calc(env(safe-area-inset-top) + 28px)}#hd.wide .brand{max-width:1680px;padding:0 30px}
 .note{font:11.5px/16px var(--sans);color:var(--faint);margin:14px 2px}
 #ov{position:fixed;inset:0;background:rgba(5,7,10,.94);display:flex;align-items:center;justify-content:center;padding:18px;z-index:9}
 #ov .box{max-width:440px;max-height:90vh;overflow:auto;padding:18px;background:var(--panel);border-radius:14px}
@@ -83,22 +92,30 @@ main{max-width:560px;margin:0 auto;padding:12px 14px 40px}
   m.addEventListener('touchmove', touch, { passive: true });
   m.addEventListener('mousemove', touch);
   function draw(doc) {
-    var w = {}, th = doc.theme || {}, rs = document.documentElement.style, st = { metric: 'kg', range: 90 };
+    var w = {}, th = doc.theme || {}, rs = document.documentElement.style, st = { metric: 'kg', range: 0 };
     new Function('window', doc.js)(w);
     U = w.WellnessBody;
     var css = document.getElementById('cs') || document.head.appendChild(document.createElement('style'));
     css.id = 'cs'; css.textContent = doc.css;
     ['acc', 'accrgb', 'pink'].forEach(function (k) { rs.setProperty('--' + k, th[k] || ''); if (!th[k]) rs.removeProperty('--' + k); });
     var hd = document.getElementById('hd');
-    hd.innerHTML = '<span class="brand"><img src="icon-192.png" alt="">' + esc(doc.top) + '</span>';
+    hd.innerHTML = '<div class="brand"><img src="icon-192.png" alt=""><span><b>' + esc(doc.top) + '</b>' + (doc.by ? '<small>' + esc(doc.by) + '</small>' : '') + '</span></div>';
     hd.hidden = false;
+    // a computer: the package's PC look (scoped) and its grid builder; a phone (or an older package): the phone screen
+    var dc = document.getElementById('dc') || document.head.appendChild(document.createElement('style'));
+    dc.id = 'dc'; dc.textContent = doc.dcss || '';
+    var big = window.matchMedia ? matchMedia('(min-width: 1100px)') : null;
+    if (big && !big.__p) { big.__p = 1; (big.addEventListener ? big.addEventListener('change', function () { if (U && U.repaint) U.repaint(); }) : big.addListener(function () { if (U && U.repaint) U.repaint(); })); }
     function paint() {
+      var wide = !!(big && big.matches && doc.dcss && U.desk);
+      m.className = wide ? 'dsk-stud' : ''; hd.className = wide ? 'wide' : '';
       var o = {}, k;
       for (k in doc.o) o[k] = doc.o[k];
-      o.metric = st.metric; o.range = st.range;
+      o.metric = st.metric; o.range = st.range || (wide ? 365 : 90);   // the panel opens on 1 year, the phone on 90 days
       var hl = doc.head && doc.head.text ? '<div class="whead"><b>' + esc(doc.head.hi) + '</b> ' + esc(doc.head.text) + '</div>' : '';
-      m.innerHTML = hl + U.screen(doc.body, o) + '<p class="note">' + esc(doc.notice) + '</p>';
+      m.innerHTML = hl + (wide ? U.desk(doc.body, o) : U.screen(doc.body, o)) + '<p class="note">' + esc(doc.notice) + '</p>';
     }
+    U.repaint = paint;
     paint();
     m.onclick = function (e) {
       var t = e.target.closest('button'); if (!t) return;
