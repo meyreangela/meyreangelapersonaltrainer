@@ -2,7 +2,7 @@
 // Never the encrypted packages (other origin, never intercepted) nor anything decrypted (that lives only in memory).
 // Network first (a new page or icon on the site shows up at once), the cached copy only when offline.
 'use strict';
-var CACHE = 'shell-2';
+var CACHE = 'shell-3';
 var SHELL = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 var BASE = self.registration.scope;
 var URLS = SHELL.map(function (p) { return new URL(p, BASE).href; });
