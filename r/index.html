@@ -36,7 +36,8 @@ button{font:inherit;border:0;background:none;color:inherit;cursor:pointer;paddin
 #hd[hidden]{display:none}
 #hd .who button{cursor:default}
 main{max-width:560px;margin:0 auto;padding:12px 14px 40px}
-.whead{margin:4px 2px 12px;font:13.5px/19px var(--sans);color:var(--muted)}.whead b{color:var(--pink);font-weight:600}
+.whead{margin:4px 2px 12px;font:13.5px/19px var(--sans);color:var(--muted)}.whead b{display:block;color:var(--pink);font-weight:600;font-size:15px;line-height:21px;margin-bottom:1px}
+#hd .brand{display:flex;align-items:center;gap:9px;font:700 15px var(--sans);letter-spacing:-.01em}#hd .brand img{width:24px;height:24px;border-radius:7px}
 .note{font:11.5px/16px var(--sans);color:var(--faint);margin:14px 2px}
 #ov{position:fixed;inset:0;background:rgba(5,7,10,.94);display:flex;align-items:center;justify-content:center;padding:18px;z-index:9}
 #ov .box{max-width:440px;max-height:90vh;overflow:auto;padding:18px;background:var(--panel);border-radius:14px}
@@ -89,7 +90,7 @@ main{max-width:560px;margin:0 auto;padding:12px 14px 40px}
     css.id = 'cs'; css.textContent = doc.css;
     ['acc', 'accrgb', 'pink'].forEach(function (k) { rs.setProperty('--' + k, th[k] || ''); if (!th[k]) rs.removeProperty('--' + k); });
     var hd = document.getElementById('hd');
-    hd.innerHTML = '<span class="k">' + esc(doc.top) + '</span><div class="who"><button class="on" style="--c:var(--pink)" tabindex="-1"><i></i>' + esc(doc.name) + '</button></div>';
+    hd.innerHTML = '<span class="brand"><img src="icon-192.png" alt="">' + esc(doc.top) + '</span>';
     hd.hidden = false;
     function paint() {
       var o = {}, k;
